@@ -395,7 +395,7 @@ def _check_custom_all_reduce(
         graph = torch.cuda.CUDAGraph()
         graph_inp = torch.zeros((TEST_LAYERS, size), dtype=dtype, device=device)
         outs: list[torch.Tensor] = []
-        with comm.capture(match_eager=False):
+        with comm._capture_registered_inputs():
             # the reference NCCL group's watchdog thread queries events meanwhile
             with torch.cuda.graph(graph, capture_error_mode="thread_local"):
                 for i in range(TEST_LAYERS):

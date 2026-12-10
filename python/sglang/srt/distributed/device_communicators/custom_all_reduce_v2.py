@@ -727,18 +727,22 @@ class CustomAllReduceV2:
     # ------------------------------------------------------------------
 
     @contextmanager
-    def capture(self, *, match_eager: bool = True):
-        """Capture the eager reduction plan by default for bitwise agreement.
+    def capture(self):
+        """Capture the eager reduction plan for bitwise agreement."""
+        if not self.disabled:
+            # Build the communicator (a JIT compile) at startup, not mid-serving.
+            self.obj
+        yield
 
-        Set match_eager=False to use graph-specific tuning and registered inputs.
-        """
+    @contextmanager
+    def _capture_registered_inputs(self):
+        """Exercise graph-specific tuning and input registration in kernel tests."""
         if self.disabled:
             yield
             return
-        # Build the communicator (a JIT compile) at startup, not mid-serving.
         self.obj
         previous = self._capture_graph_inputs
-        self._capture_graph_inputs = not match_eager
+        self._capture_graph_inputs = True
         try:
             yield
         finally:

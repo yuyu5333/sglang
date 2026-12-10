@@ -119,7 +119,7 @@ class JITAllReduceBackend:
         return self.comm.capture()
 
     def tuned_graph_context(self):
-        return self.comm.capture(match_eager=False)
+        return self.comm._capture_registered_inputs()
 
     def all_reduce(self, tensor: torch.Tensor) -> Optional[torch.Tensor]:
         assert self.comm.should_custom_ar(tensor), str(tensor.shape)
