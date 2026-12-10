@@ -1,0 +1,35 @@
+python/sglang/multimodal_gen/runtime/breakable_cuda_graph/runner.py
+  s_b1f8e6b1698a7d::t_e668d2fd701b6b 246-247,250,477-479
+python/sglang/multimodal_gen/runtime/distributed/group_coordinator.py
+  s_b1f8e6b1698a7d::t_699bae179bb5ac 154,393,395-406,408-410
+python/sglang/multimodal_gen/runtime/pipelines_core/stages/denoising.py
+  s_b1f8e6b1698a7d::t_ccc29ec364be7b 2960-2962
+python/sglang/multimodal_gen/runtime/pipelines_core/stages/model_specific_stages/sana_video2.py
+  s_b1f8e6b1698a7d::t_0fe72ee517c230 237-239
+python/sglang/multimodal_gen/test/unit/test_diffusion_bcg_padding.py
+  s_b1f8e6b1698a7d::t_969e3d1cbdbb5e 104-105,125,987
+python/sglang/multimodal_gen/test/unit/test_diffusion_bcg_tp_graph_capture.py
+  s_b1f8e6b1698a7d::t_e6dd6cc6e369c8 132,135,159-196,213,248,265
+python/sglang/multimodal_gen/test/unit/test_sana_video2_pipeline.py
+  s_b1f8e6b1698a7d::t_6d08e6d1ad1b82 200,202,230,270
+python/sglang/srt/distributed/device_communicators/custom_all_reduce_v2.py
+  s_b1f8e6b1698a7d::t_41c605b980db03 502,555-556,730-731,737-738,742
+test/registered/kernels/ops/communication/test_custom_all_reduce.py
+  s_b1f8e6b1698a7d::t_57f114c0664ae1 466-496,530-531,533-535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6620e7d5e0b643246d0a5add8f082e9548793989",
+  "prompts": {},
+  "sessions": {
+    "s_b1f8e6b1698a7d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23560-e7a8-73a0-8fa8-6c332fe2a00d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  }
+}
