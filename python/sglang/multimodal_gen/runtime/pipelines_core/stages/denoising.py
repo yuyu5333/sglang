@@ -2957,7 +2957,9 @@ class DenoisingStage(PipelineStage):
             # DenoisingStage can switch between transformer and transformer_2;
             # each module owns separate graph state and static input buffers.
             runner = DiffusionBreakableCudaGraphRunner(
-                current_model, get_local_torch_device()
+                current_model,
+                get_local_torch_device(),
+                match_eager=self._mounted_quality == "exact",
             )
             self._bcg_runners[key] = runner
             if served_another_level:

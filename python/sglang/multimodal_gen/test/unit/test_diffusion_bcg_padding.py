@@ -101,8 +101,8 @@ class TestQualityFusionBCGCompatibility(unittest.TestCase):
         built = []
 
         class _FakeRunner:
-            def __init__(self, transformer, device):
-                built.append(transformer)
+            def __init__(self, transformer, device, *, match_eager):
+                built.append(match_eager)
 
         with (
             patch.object(
@@ -122,7 +122,7 @@ class TestQualityFusionBCGCompatibility(unittest.TestCase):
             exact_runner = self.stage._maybe_get_bcg_runner(model)
 
         self.assertIsNot(exact_runner, default_runner)
-        self.assertEqual(len(built), 2)
+        self.assertEqual(built, [False, True])
 
     def test_mounting_a_fusion_under_bcg_is_allowed(self):
         # This used to raise: with one runner per module, switching level
@@ -984,7 +984,7 @@ class TestDiffusionBCGPadding(unittest.TestCase):
         # The cache key is (module, quality level); this one varies the module.
         self.stage._mounted_quality = "lossless"
 
-        def fake_runner(model, device):
+        def fake_runner(model, device, *, match_eager):
             return SimpleNamespace(model=model, device=device)
 
         with (

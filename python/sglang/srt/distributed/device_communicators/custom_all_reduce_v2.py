@@ -499,7 +499,7 @@ class CustomAllReduceV2:
         )
         self._pending_graph_inputs: List[Tuple[int, int]] = []  # (data_ptr, nbytes)
         self._num_registered_rows = 0
-        self._in_capture = False  # inside capture()
+        self._capture_graph_inputs = False
         self.disabled = False
 
     @cached_property
@@ -552,8 +552,8 @@ class CustomAllReduceV2:
         )
 
     def _zero_copy_inputs(self) -> bool:
-        """Inside capture(), on a group whose graph inputs are registered by pointer."""
-        return self._in_capture and self._supports_graph_inputs
+        """Whether this capture may register graph inputs by pointer."""
+        return self._capture_graph_inputs and self._supports_graph_inputs
 
     def _can_use_graph(self) -> bool:
         return (
@@ -727,17 +727,19 @@ class CustomAllReduceV2:
     # ------------------------------------------------------------------
 
     @contextmanager
-    def capture(self):
+    def capture(self, *, match_eager: bool = False):
+        """Use the eager plan and its workspace when replay must match eager."""
         if self.disabled:
             yield
             return
         # Build the communicator (a JIT compile) at startup, not mid-serving.
         self.obj
-        self._in_capture = True
+        previous = self._capture_graph_inputs
+        self._capture_graph_inputs = not match_eager
         try:
             yield
         finally:
-            self._in_capture = False
+            self._capture_graph_inputs = previous
         assert not torch.cuda.is_current_stream_capturing(), (
             "Cannot register graph inputs while capturing CUDA graph"
         )

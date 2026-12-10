@@ -463,6 +463,37 @@ def test_custom_all_reduce_tuned_eager(size: int, dtype: torch.dtype) -> None:
         )
 
 
+@pytest.mark.parametrize("nbytes", [32 * 1024, 24 * 1024**2])
+@torch.inference_mode()
+def test_custom_all_reduce_capture_matches_eager(nbytes: int, monkeypatch) -> None:
+    # At 24 MiB, SM90 TP4's tuned graph pull and eager multicast round differently.
+    comm = _init_default_comm_once(max_size=32 * 1024**2)
+    if nbytes == 32 * 1024:
+        # Also check eligibility when the graph table has no tuned kernel.
+        graph_off = type(comm.config.graph)(0, 0, 0)
+        monkeypatch.setattr(comm, "config", comm.config._replace(graph=graph_off))
+    gen = torch.Generator(device=comm.device).manual_seed(42 + comm.rank)
+    a, b = torch.randn(
+        2, nbytes // 4, generator=gen, device=comm.device, dtype=torch.float32
+    ).unbind()
+    if not comm.should_custom_ar(a):
+        pytest.skip("No eager custom all-reduce for this group and size")
+    ref_a, ref_b = (comm.custom_all_reduce(x) for x in (a, b))
+
+    static = a.clone()
+    graph = torch.cuda.CUDAGraph()
+    with (
+        comm.capture(match_eager=True),
+        torch.cuda.graph(graph, capture_error_mode="thread_local"),
+    ):
+        assert comm.should_custom_ar(static)
+        out = comm.custom_all_reduce(static)
+    for x, ref in ((a, ref_a), (b, ref_b), (a, ref_a)):
+        static.copy_(x)
+        graph.replay()
+        assert torch.equal(out.view(torch.int32), ref.view(torch.int32))
+
+
 @torch.inference_mode()
 def test_custom_all_reduce_tuned_ring() -> None:
     """Where the tuned table picks ring_simple (or hier_ring_simple), eager calls launch it."""
@@ -496,10 +527,12 @@ _GFX1250_ONLY = pytest.mark.skipif(
 
 
 @cache_once
-def _init_default_comm_once() -> CustomAllReduceV2:
-    """carv2 with its default workspace sizes, as serving builds it."""
+def _init_default_comm_once(max_size: int | None = None) -> CustomAllReduceV2:
+    """carv2 with tuned workspace sizes, as serving builds it."""
     comm = CustomAllReduceV2(
-        _init_cpu_group_once(), torch.device(f"cuda:{int(os.environ['LOCAL_RANK'])}")
+        _init_cpu_group_once(),
+        torch.device(f"cuda:{int(os.environ['LOCAL_RANK'])}"),
+        max_size=max_size,
     )
     if comm.disabled:
         raise RuntimeError("JIT CustomAllReduceV2 is disabled on this system")

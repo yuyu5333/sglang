@@ -129,10 +129,10 @@ class TestBCGTPGraphCapture(CustomTestCase):
 
     # --- GroupCoordinator.graph_capture -> CustomAllreduce.capture ---------- #
 
-    def _run_graph_capture(self, custom_ar, events):
+    def _run_graph_capture(self, custom_ar, events, *, match_eager=False):
         """Drive the CUDA branch of graph_capture() with a fake custom AR."""
         group = SimpleNamespace(srt_custom_allreduce=custom_ar)
-        ctx = GraphCaptureContext(MagicMock())
+        ctx = GraphCaptureContext(MagicMock(), match_eager=match_eager)
         with (
             patch(
                 "sglang.multimodal_gen.runtime.distributed.group_coordinator.current_platform.is_cuda_alike",
@@ -156,6 +156,44 @@ class TestBCGTPGraphCapture(CustomTestCase):
         self.assertEqual(events, ["enter:ca", "body", "exit:ca"])
         self.assertIs(yielded, ctx)
 
+    def test_exact_capture_requests_eager_plan_only_on_v2(self):
+        from sglang.srt.distributed.device_communicators.custom_all_reduce_v2 import (
+            CustomAllReduceV2,
+        )
+
+        v2 = MagicMock(spec=CustomAllReduceV2)
+        legacy = MagicMock()
+        with patch(
+            "sglang.multimodal_gen.runtime.distributed.group_coordinator.current_platform.is_cuda",
+            return_value=True,
+        ):
+            self._run_graph_capture(v2, [], match_eager=True)
+            v2.capture.assert_called_once_with(match_eager=True)
+            v2.capture.reset_mock()
+            self._run_graph_capture(v2, [])
+            v2.capture.assert_called_once_with()
+            self._run_graph_capture(legacy, [], match_eager=True)
+            legacy.capture.assert_called_once_with()
+
+    def test_v2_capture_restores_graph_input_policy(self):
+        from sglang.srt.distributed.device_communicators.custom_all_reduce_v2 import (
+            CustomAllReduceV2,
+        )
+
+        comm = MagicMock(spec=CustomAllReduceV2)
+        comm.disabled = False
+        comm._capture_graph_inputs = False
+        with patch("torch.cuda.is_current_stream_capturing", return_value=False):
+            with CustomAllReduceV2.capture(comm):
+                with CustomAllReduceV2.capture(comm, match_eager=True):
+                    self.assertFalse(comm._capture_graph_inputs)
+                self.assertTrue(comm._capture_graph_inputs)
+                with self.assertRaises(ValueError):
+                    with CustomAllReduceV2.capture(comm, match_eager=True):
+                        raise ValueError("capture interrupted")
+                self.assertTrue(comm._capture_graph_inputs)
+            self.assertFalse(comm._capture_graph_inputs)
+
     def test_graph_capture_without_custom_allreduce_is_a_noop(self):
         events = []
 
@@ -172,7 +210,7 @@ class TestBCGTPGraphCapture(CustomTestCase):
         tp_group = MagicMock()
         tp_group.world_size = world_size
         tp_group.graph_capture = _recording_context(events, "tp")
-        runner = SimpleNamespace(_capture_stream=capture_stream)
+        runner = SimpleNamespace(_capture_stream=capture_stream, _match_eager=True)
 
         with (
             patch(
@@ -207,7 +245,7 @@ class TestBCGTPGraphCapture(CustomTestCase):
             yield graph_capture_context
 
         tp_group.graph_capture = _graph_capture
-        runner = SimpleNamespace(_capture_stream=capture_stream)
+        runner = SimpleNamespace(_capture_stream=capture_stream, _match_eager=True)
 
         with (
             patch(
@@ -224,6 +262,7 @@ class TestBCGTPGraphCapture(CustomTestCase):
 
         self.assertIsNotNone(recorded["ctx"])
         self.assertIs(recorded["ctx"].stream, capture_stream)
+        self.assertTrue(recorded["ctx"].match_eager)
 
     def test_tp_graph_capture_is_noop_without_tensor_parallelism(self):
         single_gpu, _ = self._tp_graph_capture_events(world_size=1)

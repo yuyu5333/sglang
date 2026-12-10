@@ -234,7 +234,9 @@ class SanaVideo2DenoisingStage(PipelineStage):
             )
 
             self._bcg_runner = DiffusionBreakableCudaGraphRunner(
-                self.transformer, batch.latents.device
+                self.transformer,
+                batch.latents.device,
+                match_eager=self._mounted_quality == "exact",
             )
         if batch.is_warmup:
             inputs = batch.latents
