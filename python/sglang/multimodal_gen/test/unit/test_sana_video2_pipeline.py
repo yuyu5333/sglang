@@ -197,9 +197,8 @@ def test_denoising_bcg_captures_t2v_and_ti2v_at_warmup_only(
     instances = []
 
     class Runner:
-        def __init__(self, transformer, device, *, match_eager):
+        def __init__(self, transformer, device):
             self.transformer = transformer
-            self.match_eager = match_eager
             self.captures = []
             self.calls = []
             instances.append(self)
@@ -227,7 +226,6 @@ def test_denoising_bcg_captures_t2v_and_ti2v_at_warmup_only(
     )
     assert len(instances) == 1
     runner = instances[0]
-    assert runner.match_eager
     batch_size = 2 if cfg else 1
     assert len(runner.captures) == 2
     assert {tuple(call["timestep"].shape) for call in runner.captures} == {
@@ -267,7 +265,7 @@ class _RopeTransformer(torch.nn.Module):
 
 
 class _CapturingRunner:
-    def __init__(self, transformer, device, *, match_eager):
+    def __init__(self, transformer, device):
         self.transformer = transformer
         self.entries = {}
         self.disabled_reason = None

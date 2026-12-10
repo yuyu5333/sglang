@@ -243,11 +243,8 @@ class BaseBreakableCudaGraphRunner:
         transformer: nn.Module,
         device: torch.device,
         pool=None,
-        *,
-        match_eager: bool = False,
     ) -> None:
         self.transformer = transformer
-        self._match_eager = match_eager
         self.device = device
         self.device_module = torch.get_device_module(device)
         # One shared mempool across all captured graphs/segments so per-block
@@ -474,9 +471,7 @@ class BaseBreakableCudaGraphRunner:
             yield
             return
 
-        with get_tp_group().graph_capture(
-            GraphCaptureContext(self._capture_stream, match_eager=self._match_eager)
-        ):
+        with get_tp_group().graph_capture(GraphCaptureContext(self._capture_stream)):
             yield
 
     def _empty_cache(self) -> None:

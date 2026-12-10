@@ -727,8 +727,11 @@ class CustomAllReduceV2:
     # ------------------------------------------------------------------
 
     @contextmanager
-    def capture(self, *, match_eager: bool = False):
-        """Use the eager plan and its workspace when replay must match eager."""
+    def capture(self, *, match_eager: bool = True):
+        """Capture the eager reduction plan by default for bitwise agreement.
+
+        Set match_eager=False to use graph-specific tuning and registered inputs.
+        """
         if self.disabled:
             yield
             return

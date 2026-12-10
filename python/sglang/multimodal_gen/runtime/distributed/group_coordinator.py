@@ -151,7 +151,6 @@ def _update_nested_dict(nested_dict, flattened_key, value):
 @dataclass
 class GraphCaptureContext:
     stream: torch.cuda.Stream | None
-    match_eager: bool = False
 
 
 def new_device_group(ranks, backend=None):
@@ -390,24 +389,13 @@ class GroupCoordinator:
             if curr_stream != stream:
                 stream.wait_stream(curr_stream)
 
-            # Keep registration outside the graph body for direct peer reads.
+            # Custom all-reduce has an eager path and a graph path; only inside
+            # capture() does all_reduce pick the graph one, and only capture()
+            # exit registers the graph-pool buffers with the peers. Capturing the
+            # eager path instead faults on replay (unmapped peer IPC address).
             custom_ar = self.srt_custom_allreduce
-            capture_kwargs = {}
-            if (
-                custom_ar is not None
-                and graph_capture_context.match_eager
-                and current_platform.is_cuda()
-            ):
-                from sglang.srt.distributed.device_communicators.custom_all_reduce_v2 import (
-                    CustomAllReduceV2,
-                )
-
-                if isinstance(custom_ar, CustomAllReduceV2):
-                    capture_kwargs["match_eager"] = True
             maybe_ca_context = (
-                nullcontext()
-                if custom_ar is None
-                else custom_ar.capture(**capture_kwargs)
+                nullcontext() if custom_ar is None else custom_ar.capture()
             )
 
             with torch.cuda.stream(stream), maybe_ca_context:

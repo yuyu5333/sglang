@@ -395,7 +395,7 @@ def _check_custom_all_reduce(
         graph = torch.cuda.CUDAGraph()
         graph_inp = torch.zeros((TEST_LAYERS, size), dtype=dtype, device=device)
         outs: list[torch.Tensor] = []
-        with comm.capture():
+        with comm.capture(match_eager=False):
             # the reference NCCL group's watchdog thread queries events meanwhile
             with torch.cuda.graph(graph, capture_error_mode="thread_local"):
                 for i in range(TEST_LAYERS):
@@ -483,7 +483,7 @@ def test_custom_all_reduce_capture_matches_eager(nbytes: int, monkeypatch) -> No
     static = a.clone()
     graph = torch.cuda.CUDAGraph()
     with (
-        comm.capture(match_eager=True),
+        comm.capture(),
         torch.cuda.graph(graph, capture_error_mode="thread_local"),
     ):
         assert comm.should_custom_ar(static)

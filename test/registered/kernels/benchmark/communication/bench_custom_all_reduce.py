@@ -40,9 +40,9 @@ MAX_BYTES = max(MESSAGE_SIZES_KB) * 1024
 FI_SUPPORTED_WORLD_SIZES = (2, 4, 8)
 # AOT custom_all_reduce (v1) only supports these world sizes.
 AOT_SUPPORTED_WORLD_SIZES = (2, 4, 6, 8)
-# jit-eager times the naive-loop dispatch (eager heuristics); jit-graph
-# captures the calls in a CUDA graph (graph heuristics + pointer table).
-PROVIDERS = ["nccl", "aot", "jit-eager", "jit-graph", "fi"]
+# jit-eager times the dispatch loop; jit-graph replays the default capture.
+# jit-graph-tuned measures the graph-specific heuristics and pointer table.
+PROVIDERS = ["nccl", "aot", "jit-eager", "jit-graph", "jit-graph-tuned", "fi"]
 WORLD_SIZES = get_benchmark_range(WORLD_SIZES, [2, 4, 8])
 
 # ---------------------------------------------------------------------------
@@ -117,6 +117,9 @@ class JITAllReduceBackend:
 
     def graph_context(self):
         return self.comm.capture()
+
+    def tuned_graph_context(self):
+        return self.comm.capture(match_eager=False)
 
     def all_reduce(self, tensor: torch.Tensor) -> Optional[torch.Tensor]:
         assert self.comm.should_custom_ar(tensor), str(tensor.shape)
@@ -202,6 +205,7 @@ BACKEND_FACTORY = {
     "nccl": _init_nccl_backend,
     "jit-eager": _init_jit_backend,
     "jit-graph": _init_jit_backend,
+    "jit-graph-tuned": _init_jit_backend,
     "aot": _init_aot_backend,
     "fi": _init_fi_backend,
 }
@@ -257,6 +261,8 @@ def benchmark(message_KB: int, provider: str):
     device = torch.device(f"cuda:{device_id}")
     x = torch.randn(numel, dtype=DTYPE, device=device)
     ctx_fn = backend.graph_context if not provider.endswith("eager") else None
+    if provider == "jit-graph-tuned":
+        ctx_fn = backend.tuned_graph_context
     # Bandwidth-equivalent bytes moved by a ring all-reduce per rank.
     effective_bytes = int(x.nbytes * 2 * (world_size - 1) / world_size)
     return marker.do_bench(
