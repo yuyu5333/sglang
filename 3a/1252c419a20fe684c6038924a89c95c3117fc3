@@ -1,0 +1,23 @@
+python/sglang/srt/distributed/device_communicators/custom_all_reduce_v2.py
+  s_b1f8e6b1698a7d::t_ad2fda6105756c 730-735,737-739,745
+test/registered/kernels/benchmark/communication/bench_custom_all_reduce.py
+  s_b1f8e6b1698a7d::t_76778dd75c6210 122
+test/registered/kernels/ops/communication/test_custom_all_reduce.py
+  s_b1f8e6b1698a7d::t_9e3021257b3942 398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3a1252c419a20fe684c6038924a89c95c3117fc3",
+  "prompts": {},
+  "sessions": {
+    "s_b1f8e6b1698a7d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23560-e7a8-73a0-8fa8-6c332fe2a00d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  }
+}
