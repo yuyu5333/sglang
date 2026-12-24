@@ -1,0 +1,57 @@
+test/registered/unit/spec/test_dflash_draft_kv_ring.py
+  s_480098fca0cab4::t_4d4594b9604d56 10,109-124
+  s_480098fca0cab4::t_e5d8b6ab850d4c 9,12,43,49,101-108,125-129,135-141,146-150
+  s_480098fca0cab4::t_164e503df04cc6 151
+  s_480098fca0cab4::t_b42e18a3142243 44-48,130-134,142-145
+python/sglang/srt/arg_groups/speculative_hook.py
+  s_480098fca0cab4::t_143e9d74ea5f68 1346-1350
+python/sglang/srt/layers/attention/triton_draft_mla.py
+  s_480098fca0cab4::t_143e9d74ea5f68 1-102
+python/sglang/srt/models/deepseek_common/attention_forward_methods/forward_mla.py
+  s_480098fca0cab4::t_4d4594b9604d56 1104-1105
+  s_480098fca0cab4::t_649198b200a598 1103,1106-1131
+test/registered/kernels/ops/attention/test_triton_mla_window_dcp.py
+  s_480098fca0cab4::t_e5d8b6ab850d4c 1,7,15,23,25,29,33-35,77,95-96,127,136,221,225-227,230,232
+  s_480098fca0cab4::t_08b3441b26ffa6 207
+  s_480098fca0cab4::t_b42e18a3142243 218-220
+  s_480098fca0cab4::t_4d4594b9604d56 156,166,170-188,193-195,241-243
+  s_480098fca0cab4::t_f77ffa91d92048 154-155,161,163-165,167-169,189-192
+python/sglang/srt/layers/attention/triton_draft_hip.py
+  s_480098fca0cab4::t_143e9d74ea5f68 60
+python/sglang/srt/speculative/dflash_draft_ring.py
+  s_480098fca0cab4::t_649198b200a598 53-55
+python/sglang/srt/layers/attention/triton_backend.py
+  s_480098fca0cab4::t_143e9d74ea5f68 90,214,344-352,357-361,1184,2047-2053,2058-2059
+  s_480098fca0cab4::t_b42e18a3142243 53-59,353-355,2054-2057
+python/sglang/srt/speculative/dflash_utils.py
+  s_480098fca0cab4::t_e5d8b6ab850d4c 573-584,589-591
+  s_480098fca0cab4::t_f2bdf33c61bfad 602-603
+  s_480098fca0cab4::t_b42e18a3142243 585-588,592-601
+python/sglang/srt/arg_groups/fields/spec.py
+  s_480098fca0cab4::t_e5d8b6ab850d4c 163-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "658bfc3682712eacf012e2390a65d5ae7354e4d4",
+  "prompts": {},
+  "sessions": {
+    "s_480098fca0cab4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2980a-e7cc-7021-b32f-e424f543e8c7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_08b3441b26ffa6": 135,
+    "t_143e9d74ea5f68": 135,
+    "t_4d4594b9604d56": 135,
+    "t_649198b200a598": 135,
+    "t_b42e18a3142243": 135,
+    "t_e5d8b6ab850d4c": 135,
+    "t_f77ffa91d92048": 135
+  }
+}
