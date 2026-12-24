@@ -1,0 +1,25 @@
+python/sglang/multimodal_gen/test/single_test_file/test_lingbot_vla_v2.py
+  s_b1f8e6b1698a7d::t_2597d5fd4ef7be 34,36-37,40-47
+docs/src/snippets/cookbook/model-index.jsx
+  s_b1f8e6b1698a7d::t_e48f235b58cb94 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f2c33db7cfd1c4023e3afdf95db26da02645c0a8",
+  "prompts": {},
+  "sessions": {
+    "s_b1f8e6b1698a7d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23560-e7a8-73a0-8fa8-6c332fe2a00d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2597d5fd4ef7be": 206,
+    "t_e48f235b58cb94": 206
+  }
+}
