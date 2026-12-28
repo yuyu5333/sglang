@@ -1,0 +1,31 @@
+python/sglang/multimodal_gen/test/unit/vla/test_lingbot_vla_v2_sm100_fast_path.py
+  s_383f8fc5e0ba2a::t_8cd11492a54b7c 26,38-39,41-57
+python/sglang/multimodal_gen/runtime/models/vlas/lingbot_vla_v2_core.py
+  s_383f8fc5e0ba2a::t_8cd11492a54b7c 27,46-47,52-55,58,69,541,1056
+python/sglang/multimodal_gen/runtime/models/vlas/lingbot_vla_v2_policy.py
+  s_383f8fc5e0ba2a::t_8cd11492a54b7c 36,247
+python/sglang/multimodal_gen/test/unit/vla/test_lingbot_vla_v2_model.py
+  s_383f8fc5e0ba2a::t_8cd11492a54b7c 213,219-220,260-266
+python/sglang/multimodal_gen/envs.py
+  s_383f8fc5e0ba2a::t_8cd11492a54b7c 28,267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "821f47e314ce55affdbca989ab836bbe1354d68a",
+  "prompts": {},
+  "sessions": {
+    "s_383f8fc5e0ba2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c2-80ae-79b0-85d5-8a87195a994f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_8cd11492a54b7c": 213,
+    "t_b145382a5c36b5": 213
+  }
+}

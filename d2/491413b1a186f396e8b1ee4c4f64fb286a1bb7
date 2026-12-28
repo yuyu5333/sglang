@@ -1,0 +1,49 @@
+python/sglang/multimodal_gen/test/unit/vla/test_lingbot_vla_v2_sm100_fast_path.py
+  s_383f8fc5e0ba2a::t_1d87923a82c722 264-280
+test/registered/kernels/ops/diffusion/test_lingbot_vla.py
+  s_383f8fc5e0ba2a::t_25500026e36b4e 11,110-206
+  s_383f8fc5e0ba2a::t_7fb32ad0988d79 209-241
+  s_383f8fc5e0ba2a::t_72ebc0797bb3a4 207-208
+python/sglang/multimodal_gen/runtime/models/vlas/lingbot_vla_v2_core.py
+  s_383f8fc5e0ba2a::t_7fb32ad0988d79 370,384-385,389-402,407
+  s_383f8fc5e0ba2a::t_d71e5e52c1a616 405,421,465-470,519
+  s_383f8fc5e0ba2a::t_ace0fa6beb54c8 366-369,371-383,386-388,403-404,406,408-420,464,516-518,520,661,943-964,1000,1052,1066,1078,1094-1101,1105-1110,1125-1139,1152-1162,1222-1223,1226-1232
+  s_383f8fc5e0ba2a::t_9313ebe81df068 73-81,437,453,463,515,624-631,657-660,676,996-999,1067,1093,1104,1119,1124,1147,1151,1165-1167,1179,1196,1214-1219,1221,1233,1238-1245
+python/sglang/kernels/ops/diffusion/lingbot_vla/lingbot_vla_v2_sm90.py
+  s_383f8fc5e0ba2a::t_a1d7171c08213f 1-58,71,73-79,84-90,94-124,126-129,131-132,141,143-146,152-216,220,222-227,229-240
+  s_383f8fc5e0ba2a::t_7fb32ad0988d79 91-93,125,130
+  s_383f8fc5e0ba2a::t_9313ebe81df068 59-70,72,80-83,133-140,142,147-151,217-219,221,228
+python/sglang/kernels/ops/diffusion/__init__.py
+  s_383f8fc5e0ba2a::t_a1d7171c08213f 272-274,685-691
+python/sglang/kernels/ops/diffusion/lingbot_vla/lingbot_vla_v2_triton.py
+  s_383f8fc5e0ba2a::t_1d87923a82c722 460-485,498,517,533,562-564,1030,1058,1080,1121,1159-1160,1163
+  s_383f8fc5e0ba2a::t_7fb32ad0988d79 34,70,93-110,143,149-151,154,158,162,191-193
+  s_383f8fc5e0ba2a::t_a1d7171c08213f 410,423-426,433,450
+  s_383f8fc5e0ba2a::t_6e3c4b0c40257d 459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "d2491413b1a186f396e8b1ee4c4f64fb286a1bb7",
+  "prompts": {},
+  "sessions": {
+    "s_383f8fc5e0ba2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c2-80ae-79b0-85d5-8a87195a994f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1d87923a82c722": 222,
+    "t_25500026e36b4e": 222,
+    "t_7fb32ad0988d79": 222,
+    "t_9313ebe81df068": 222,
+    "t_a1d7171c08213f": 222,
+    "t_ace0fa6beb54c8": 222,
+    "t_d71e5e52c1a616": 222,
+    "t_dfa3d4b1b25f62": 222
+  }
+}
