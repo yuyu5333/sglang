@@ -1,0 +1,18 @@
+python/sglang/srt/multimodal/processors/kimi_k3.py
+  h_0a327bcd65b332 766-777,804-805,812,817,820,1153-1154,1158,1163,1167
+test/registered/unit/multimodal/test_kimi_k3_gpu_preprocess.py
+  h_0a327bcd65b332 241,244-246,262,307,316,365,399,437,469,480,502-541
+test/registered/unit/multimodal/test_legacy_media_decode_device.py
+  h_0a327bcd65b332 243-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "d33b0b18a99c724dae1060fa58ad5b581c152c1c",
+  "prompts": {},
+  "humans": {
+    "h_0a327bcd65b332": {
+      "author": "JuanZhu <zhujuan.zj@antgroup.com>"
+    }
+  }
+}
