@@ -254,6 +254,7 @@ _EXPORTS: dict[str, str] = {
     "lingbot_vla_sm90_prefix_attention": "attention.lingbot_vla_sm90_triton",
     "lingbot_vla_sm90_action_attention": "attention.lingbot_vla_sm90_triton",
     # MoE routing
+    "lingbot_vla_sm90_router": "routing.lingbot_vla_sm90_triton",
     "can_use_group_limited_topk": "routing.group_limited_topk_triton",
     "group_limited_topk": "routing.group_limited_topk_triton",
     "magi2_route_tokens": "routing.magi2_route_triton",
@@ -684,6 +685,7 @@ for _symbol in (
 for _symbol in (
     "lingbot_vla_sm90_prefix_attention",
     "lingbot_vla_sm90_action_attention",
+    "lingbot_vla_sm90_router",
 ):
     _register(_symbol, KernelBackend.TRITON, spec.CUDA_SM90_ONLY)
 _register("try_flux2_token_cat_nvfp4", KernelBackend.JIT, op="flux2_token_cat_nvfp4")

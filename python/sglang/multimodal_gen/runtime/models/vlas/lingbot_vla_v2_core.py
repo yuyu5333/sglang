@@ -827,7 +827,8 @@ class RoutedMLP(nn.Module):
             )
             setattr(self.shared_expert, name, nn.Linear(fan_in, fan_out, bias=False))
 
-    def _route(self, x):
+    def forward(self, hidden, quality: str = "lossless"):
+        x = hidden.flatten(0, 1)
         scores = F.linear(x.float(), self.gate.weight.float()).sigmoid()
         choice = (
             (scores + self.e_score_correction_bias).topk(self.top_k, dim=-1).indices
@@ -841,12 +842,6 @@ class RoutedMLP(nn.Module):
         else:
             total = weights.sum(dim=-1, keepdim=True)
         weights = (weights / (total + 1e-20) * self.scale).to(x.dtype)
-        return choice, weights
-
-    def forward(self, hidden, quality: str = "lossless"):
-        x = hidden.flatten(0, 1)
-        choice, weights = self._route(x)
-        batched_reference = self.expert_config.is_robotwin and x.is_cuda
         # Grouped GEMM is Base's reference, but can change RoboTwin actions.
         if self.expert_config.release_cuda_experts and (
             not self.expert_config.is_robotwin or quality_allows(quality, "high")
@@ -998,6 +993,11 @@ class ActionModel(nn.Module):
             w_qkv, b_qkv = _pack_linears_zero_copy((a.q_proj, a.k_proj, a.v_proj))
             a._sm100_qkv_w = w_qkv
             a._sm100_qkv_b = b_qkv
+            if w_qkv.is_cuda and torch.cuda.get_device_capability(w_qkv.device) == (
+                9,
+                0,
+            ):
+                layer.mlp._sm90_gate_fp32 = layer.mlp.gate.weight.float().contiguous()
             sh = layer.mlp.shared_expert
             w_sgu, _ = _pack_linears_zero_copy((sh.gate_proj, sh.up_proj))
             sh._sm100_gu_w = w_sgu
@@ -1093,6 +1093,7 @@ class ActionModel(nn.Module):
         if sm90_lossless:
             from sglang.kernels.ops.diffusion import (
                 lingbot_vla_sm90_action_attention,
+                lingbot_vla_sm90_router,
             )
 
             k_all, v_all, mask = _sm90_action_cache(k_all, v_all, valid, n)
@@ -1148,7 +1149,10 @@ class ActionModel(nn.Module):
                 mlp = layer.mlp
                 x_flat = x_mlp.flatten(0, 1)
                 if sm90_lossless:
-                    choice, weights = mlp._route(x_flat)
+                    logits = F.linear(x_flat.float(), mlp._sm90_gate_fp32)
+                    choice, weights = lingbot_vla_sm90_router(
+                        logits, mlp.e_score_correction_bias, route_scale
+                    )
                 else:
                     choice, weights = lingbot_vla_router_topk4(
                         x_flat,

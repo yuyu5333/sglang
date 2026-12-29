@@ -116,6 +116,29 @@ _sm90 = pytest.mark.skipif(
 
 
 @_sm90
+@pytest.mark.parametrize("tokens", [51, 204])
+def test_sm90_topk_ties_and_weights(tokens):
+    from sglang.kernels.ops.diffusion import lingbot_vla_sm90_router
+
+    torch.manual_seed(53)
+    logits = torch.randn(tokens, 32, device="cuda")
+    logits[: tokens // 2].round_()
+    logits[0].zero_()
+    for bias in (
+        torch.zeros(32, device="cuda"),
+        torch.randn(32, device="cuda", dtype=torch.bfloat16),
+    ):
+        ids, weights = lingbot_vla_sm90_router(logits, bias, 4.0)
+        p = logits.sigmoid()
+        expected = (p + bias).topk(4, dim=-1).indices
+        w = p.gather(1, expected)
+        a, b, c, d = w.unbind(-1)
+        ref = (w / (((a + b) + (c + d))[:, None] + 1e-20) * 4).bfloat16()
+        assert torch.equal(ids, expected.int())
+        assert torch.equal(weights.view(torch.int16), ref.view(torch.int16))
+
+
+@_sm90
 def test_sm90_swiglu_rounds_before_multiply():
     from sglang.kernels.ops.diffusion import lingbot_vla_silu_mul
 
