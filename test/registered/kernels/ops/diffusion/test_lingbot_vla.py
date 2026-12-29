@@ -152,6 +152,38 @@ def test_sm90_prefix_masked_rows(n):
 
 
 @_sm90
+@pytest.mark.parametrize("batch,prefix", [(1, 286), (4, 155)])
+def test_sm90_action_cache_reuse(batch, prefix):
+    from sglang.kernels.ops.diffusion import lingbot_vla_sm90_action_attention
+
+    torch.manual_seed(63)
+    n = 51
+    t = prefix + n
+    k, v = [torch.randn(batch * 8, t, 128, device="cuda") for _ in range(2)]
+    k0, v0 = k[:, :prefix].clone(), v[:, :prefix].clone()
+    mask = torch.rand(batch, n, t, device="cuda") > 0.2
+    mask[:, 0, prefix + 1 :] = False
+    cos, sin = [torch.randn(batch, n, 128, device="cuda") for _ in range(2)]
+
+    def rotate(x):
+        left, right = x.chunk(2, -1)
+        return x * cos[:, :, None] + torch.cat((-right, left), dim=-1) * sin[:, :, None]
+
+    for _ in range(2):
+        x = torch.randn(batch, n, 6144, dtype=torch.bfloat16, device="cuda")
+        q, ks, vs = x.float().view(batch, n, 48, 128).split([32, 8, 8], 2)
+        y = lingbot_vla_sm90_action_attention(x, k, v, mask, cos, sin)
+        for out, old, tail in ((k, k0, rotate(ks)), (v, v0, vs)):
+            assert torch.equal(out[:, :prefix], old)
+            assert torch.equal(
+                out[:, prefix:], tail.transpose(1, 2).reshape(batch * 8, n, 128)
+            )
+        keys, values = [a.view(batch, 8, t, 128).transpose(1, 2) for a in (k, v)]
+        ref = _reference_gqa(rotate(q), keys, values, mask)
+        assert torch.equal(y.view(torch.int16), ref.view(torch.int16))
+
+
+@_sm90
 def test_sm90_qk_rounding_strided_heads():
     from sglang.kernels.ops.diffusion import (
         lingbot_vla_qkv_qknorm_rope,

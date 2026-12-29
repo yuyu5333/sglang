@@ -827,8 +827,7 @@ class RoutedMLP(nn.Module):
             )
             setattr(self.shared_expert, name, nn.Linear(fan_in, fan_out, bias=False))
 
-    def forward(self, hidden, quality: str = "lossless"):
-        x = hidden.flatten(0, 1)
+    def _route(self, x):
         scores = F.linear(x.float(), self.gate.weight.float()).sigmoid()
         choice = (
             (scores + self.e_score_correction_bias).topk(self.top_k, dim=-1).indices
@@ -842,6 +841,12 @@ class RoutedMLP(nn.Module):
         else:
             total = weights.sum(dim=-1, keepdim=True)
         weights = (weights / (total + 1e-20) * self.scale).to(x.dtype)
+        return choice, weights
+
+    def forward(self, hidden, quality: str = "lossless"):
+        x = hidden.flatten(0, 1)
+        choice, weights = self._route(x)
+        batched_reference = self.expert_config.is_robotwin and x.is_cuda
         # Grouped GEMM is Base's reference, but can change RoboTwin actions.
         if self.expert_config.release_cuda_experts and (
             not self.expert_config.is_robotwin or quality_allows(quality, "high")
@@ -940,6 +945,28 @@ class ActionLayer(nn.Module):
         return hidden + self.mlp(self.post_attention_layernorm(hidden, time), quality)
 
 
+def _sm90_action_cache(k_all, v_all, valid, n):
+    batch = valid.shape[0]
+    prefix = valid.shape[1]
+    suffix = torch.ones((batch, n, n), device=valid.device, dtype=torch.bool)
+    suffix[:, 0, 1:] = False
+    mask = torch.cat((valid[:, None].expand(-1, n, -1), suffix), dim=-1)
+    # Keep the prefix immutable across steps. Only the final n slots are rewritten.
+    keys = torch.empty(
+        (len(k_all), batch * 8, prefix + n, 128),
+        dtype=torch.float32,
+        device=valid.device,
+    )
+    values = torch.empty_like(keys)
+    for dst, src in ((keys, k_all), (values, v_all)):
+        if isinstance(src, tuple):
+            src = torch.stack(src)
+        dst.view(len(src), batch, 8, prefix + n, 128)[:, :, :, :prefix].copy_(
+            src.transpose(2, 3)
+        )
+    return keys, values, mask
+
+
 class ActionModel(nn.Module):
     def __init__(self, config, c):
         super().__init__()
@@ -1022,6 +1049,7 @@ class ActionModel(nn.Module):
             w_act,
             time_bias,
             dt,
+            time_bank,
         )
         self._sm100_time_cache[key] = val
         return val
@@ -1035,6 +1063,8 @@ class ActionModel(nn.Module):
         valid: torch.Tensor,
         offset: torch.Tensor,
         num_steps: int,
+        *,
+        sm90_lossless: bool = False,
     ) -> torch.Tensor:
         from sglang.kernels.ops.diffusion import (
             lingbot_vla_action_rope_split_gqa_attn,
@@ -1045,7 +1075,7 @@ class ActionModel(nn.Module):
         )
 
         self._ensure_sm100_packed_weights()
-        g1, b1, g2, b2, w_act, time_bias, dt = self._get_sm100_time_cache(
+        g1, b1, g2, b2, w_act, time_bias, dt, time_bank = self._get_sm100_time_cache(
             num_steps, noise.device, noise.dtype
         )
         batch, horizon, _ = noise.shape
@@ -1060,11 +1090,23 @@ class ActionModel(nn.Module):
         head_dim = self._head_dim
         route_scale = float(self._expert_config.route_scale)
 
+        if sm90_lossless:
+            from sglang.kernels.ops.diffusion import (
+                lingbot_vla_sm90_action_attention,
+            )
+
+            k_all, v_all, mask = _sm90_action_cache(k_all, v_all, valid, n)
+            cos, sin = cos.contiguous(), sin.contiguous()
+
         for step in range(num_steps):
             action = self.action_in_proj(noise)
-            action = self.action_time_mlp_out(
-                F.silu(F.linear(action, w_act, time_bias[step]))
-            )
+            if sm90_lossless:
+                # A split projection rounds separately before the action/time sum.
+                time = time_bank[step].expand(batch, horizon, -1)
+                projected = self.action_time_mlp_in(torch.cat((action, time), dim=-1))
+            else:
+                projected = F.linear(action, w_act, time_bias[step])
+            action = self.action_time_mlp_out(F.silu(projected))
             hidden = torch.cat((state_embedding, action), dim=1)
             num_layers = len(self.layers)
             _, x_attn = lingbot_vla_add_adaptive_rmsnorm(
@@ -1073,21 +1115,27 @@ class ActionModel(nn.Module):
                 self.layers[0].input_layernorm.weight,
                 g1[step, 0],
                 b1[step, 0],
+                release_norm=sm90_lossless,
             )
             for li, layer in enumerate(self.layers):
                 a = layer.self_attn
                 qkv = F.linear(x_attn, a._sm100_qkv_w, a._sm100_qkv_b)
-                attn_out = lingbot_vla_action_rope_split_gqa_attn(
-                    qkv,
-                    k_all[li],
-                    v_all[li],
-                    valid,
-                    cos,
-                    sin,
-                    num_heads=num_heads,
-                    num_kv_heads=num_kv_heads,
-                    head_dim=head_dim,
-                )
+                if sm90_lossless:
+                    attn_out = lingbot_vla_sm90_action_attention(
+                        qkv, k_all[li], v_all[li], mask, cos, sin
+                    )
+                else:
+                    attn_out = lingbot_vla_action_rope_split_gqa_attn(
+                        qkv,
+                        k_all[li],
+                        v_all[li],
+                        valid,
+                        cos,
+                        sin,
+                        num_heads=num_heads,
+                        num_kv_heads=num_kv_heads,
+                        head_dim=head_dim,
+                    )
                 o_out = a.o_proj(attn_out)
                 hidden, x_mlp = lingbot_vla_add_adaptive_rmsnorm(
                     hidden,
@@ -1095,18 +1143,24 @@ class ActionModel(nn.Module):
                     layer.post_attention_layernorm.weight,
                     g2[step, li],
                     b2[step, li],
+                    release_norm=sm90_lossless,
                 )
                 mlp = layer.mlp
                 x_flat = x_mlp.flatten(0, 1)
-                choice, weights = lingbot_vla_router_topk4(
-                    x_flat,
-                    mlp.gate.weight,
-                    mlp.e_score_correction_bias,
-                    route_scale,
-                )
+                if sm90_lossless:
+                    choice, weights = mlp._route(x_flat)
+                else:
+                    choice, weights = lingbot_vla_router_topk4(
+                        x_flat,
+                        mlp.gate.weight,
+                        mlp.e_score_correction_bias,
+                        route_scale,
+                    )
                 sh = mlp.shared_expert
                 sh_gu = F.linear(x_flat, sh._sm100_gu_w)
-                sh_out = sh.down_proj(lingbot_vla_silu_mul(sh_gu))
+                sh_out = sh.down_proj(
+                    lingbot_vla_silu_mul(sh_gu, round_silu=sm90_lossless)
+                )
                 if li + 1 < num_layers:
                     next_layer = self.layers[li + 1]
                     h_flat, x_next_flat = lingbot_vla_routed_experts_sm100(
@@ -1118,6 +1172,7 @@ class ActionModel(nn.Module):
                         mlp.experts.down_proj,
                         shared_out=sh_out,
                         residual=hidden.flatten(0, 1),
+                        release_norm=sm90_lossless,
                         next_norm_weight=next_layer.input_layernorm.weight,
                         next_gamma=g1[step, li + 1],
                         next_beta=b1[step, li + 1],
@@ -1134,6 +1189,7 @@ class ActionModel(nn.Module):
                         mlp.experts.down_proj,
                         shared_out=sh_out,
                         residual=hidden.flatten(0, 1),
+                        release_norm=sm90_lossless,
                     ).view_as(hidden)
             velocity = self.action_out_proj(self.norm(hidden)[:, 1:])
             noise = noise + dt * velocity
@@ -1153,22 +1209,36 @@ class ActionModel(nn.Module):
             and self._head_dim == 128
             and (
                 torch.cuda.get_device_capability(noise.device) != (9, 0)
-                or (
-                    quality == "high"
-                    and _supports_sm90_layout(
-                        self._expert_config, self._num_heads, self._num_kv_heads
-                    )
+                or _supports_sm90_layout(
+                    self._expert_config, self._num_heads, self._num_kv_heads
                 )
             )
         ):
+            sm90_lossless = quality == "lossless" and torch.cuda.get_device_capability(
+                noise.device
+            ) == (9, 0)
             if isinstance(kv, _PackedKVCache):
                 return self._forward_sm100(
-                    state, noise, kv.k_all, kv.v_all, valid, offset, num_steps
+                    state,
+                    noise,
+                    kv.k_all,
+                    kv.v_all,
+                    valid,
+                    offset,
+                    num_steps,
+                    sm90_lossless=sm90_lossless,
                 )
             k_list = tuple(pair[0] for pair in kv)
             v_list = tuple(pair[1] for pair in kv)
             return self._forward_sm100(
-                state, noise, k_list, v_list, valid, offset, num_steps
+                state,
+                noise,
+                k_list,
+                v_list,
+                valid,
+                offset,
+                num_steps,
+                sm90_lossless=sm90_lossless,
             )
         kv, valid, offset = prefix
         batch, horizon, _ = noise.shape

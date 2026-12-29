@@ -252,6 +252,7 @@ _EXPORTS: dict[str, str] = {
     "can_use_vsa_block_sparse_sm100": "attention.vsa_block_sparse_sm100_jit",
     "vsa_block_sparse_sm100": "attention.vsa_block_sparse_sm100_jit",
     "lingbot_vla_sm90_prefix_attention": "attention.lingbot_vla_sm90_triton",
+    "lingbot_vla_sm90_action_attention": "attention.lingbot_vla_sm90_triton",
     # MoE routing
     "can_use_group_limited_topk": "routing.group_limited_topk_triton",
     "group_limited_topk": "routing.group_limited_topk_triton",
@@ -680,9 +681,11 @@ for _symbol in (
     "lingbot_vla_routed_experts_sm100",
 ):
     _register(_symbol, KernelBackend.TRITON)
-_register(
-    "lingbot_vla_sm90_prefix_attention", KernelBackend.TRITON, spec.CUDA_SM90_ONLY
-)
+for _symbol in (
+    "lingbot_vla_sm90_prefix_attention",
+    "lingbot_vla_sm90_action_attention",
+):
+    _register(_symbol, KernelBackend.TRITON, spec.CUDA_SM90_ONLY)
 _register("try_flux2_token_cat_nvfp4", KernelBackend.JIT, op="flux2_token_cat_nvfp4")
 
 

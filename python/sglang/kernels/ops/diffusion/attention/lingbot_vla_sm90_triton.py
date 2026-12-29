@@ -2,7 +2,8 @@
 """LingBot Base SM90 GQA with FP32 score and value products and BF16 output.
 
 Masked softmax follows ATen's warp reduction order for 32 to 512 keys.
-Checked against eager BF16 output for prefix lengths 131 and 286.
+Checked against eager BF16 output for prefix lengths 131 and 286 and for
+51 action tokens with cached prefixes of length 155 and 286.
 """
 
 import torch
@@ -90,9 +91,82 @@ def lingbot_vla_sm90_prefix_attention(
 
 
 @triton.jit
+def _append_rotary(X, C, S, Q, K, V, N: tl.constexpr, T: tl.constexpr):
+    h = tl.program_id(0)
+    r = tl.program_id(1)
+    i = tl.arange(0, 64)
+    b = r // N
+    m = r % N
+    off = (r * 48 + h) * 128 + i
+    lo = tl.load(X + off).to(tl.float32)
+    hi = tl.load(X + off + 64).to(tl.float32)
+    if h >= 40:
+        dst = ((b * 8 + h - 40) * T + m + T - N) * 128 + i
+        tl.store(V + dst, lo)
+        tl.store(V + dst + 64, hi)
+    else:
+        co = r * 128 + i
+        left = lo * tl.load(C + co) - hi * tl.load(S + co)
+        right = hi * tl.load(C + co + 64) + lo * tl.load(S + co + 64)
+        if h < 32:
+            dst = ((b * 32 + h) * N + m) * 128 + i
+            tl.store(Q + dst, left)
+            tl.store(Q + dst + 64, right)
+        else:
+            dst = ((b * 8 + h - 32) * T + m + T - N) * 128 + i
+            tl.store(K + dst, left)
+            tl.store(K + dst + 64, right)
+
+
+@triton.jit
 def _merge_heads(Y, Out, N: tl.constexpr):
     tid = tl.program_id(0) * 4 + tl.arange(0, 4)
     dst = (tid // (N * 32) * N + tid % N) * 32 + (tid // N) % 32
     col = tl.arange(0, 128)
     z = tl.load(Y + tid[:, None] * 128 + col[None, :])
     tl.store(Out + dst[:, None] * 128 + col[None, :], z)
+
+
+def lingbot_vla_sm90_action_attention(
+    qkv: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    mask: torch.Tensor,
+    cos: torch.Tensor,
+    sin: torch.Tensor,
+) -> torch.Tensor:
+    """Overwrite the final N slots of FP32 [B*8, T, 128] K/V on every step."""
+    require_sm90(qkv)
+    b, n, width = qkv.shape
+    t = k.shape[1]
+    if (
+        width != 6144
+        or n == 0
+        or b == 0
+        or qkv.dtype != torch.bfloat16
+        or cos.dtype != torch.float32
+        or sin.dtype != torch.float32
+        or n > t
+        or k.shape != (b * 8, t, 128)
+        or k.shape != v.shape
+        or k.dtype != torch.float32
+        or v.dtype != k.dtype
+        or cos.shape != (b, n, 128)
+        or sin.shape != cos.shape
+        or mask.shape != (b, n, t)
+        or mask.dtype != torch.bool
+        or not all(
+            x.is_contiguous() and x.device == qkv.device
+            for x in (qkv, k, v, mask, cos, sin)
+        )
+    ):
+        raise ValueError("Invalid LingBot Base packed attention layout")
+    with device_guard(qkv):
+        q = k.new_empty(b * 8, 4 * n, 128)
+        _append_rotary[(48, b * n)](
+            qkv, cos, sin, q, k, v, n, t, num_warps=1, enable_fp_fusion=False
+        )
+        y = _attend(q, k, v, mask)
+        out = qkv.new_empty(b, n, 4096)
+        _merge_heads[(b * 8 * n,)](y, out, n, num_warps=4)
+        return out
