@@ -1,0 +1,31 @@
+python/sglang/kernels/ops/diffusion/__init__.py
+  s_383f8fc5e0ba2a::t_5adabf3bf47aa7 254,683-685
+python/sglang/kernels/ops/diffusion/attention/lingbot_vla_sm90_triton.py
+  s_383f8fc5e0ba2a::t_a866a76d7c224b 1-98
+python/sglang/kernels/ops/diffusion/common/lingbot_vla_cuda.py
+  s_383f8fc5e0ba2a::t_a25ddff587ef32 1-11
+python/sglang/kernels/ops/diffusion/lingbot_vla/lingbot_vla_v2_triton.py
+  s_383f8fc5e0ba2a::t_33919740d0b615 34,70,93-110,143,149-151,154,158,162,191-193,410,423-426,433,450
+python/sglang/multimodal_gen/runtime/models/vlas/lingbot_vla_v2_core.py
+  s_383f8fc5e0ba2a::t_e8e0bafbe3ec79 366-421,437,453,463-470,515-520,657-661,676,1156-1160
+python/sglang/multimodal_gen/test/unit/vla/test_lingbot_vla_v2_sm100_fast_path.py
+  s_383f8fc5e0ba2a::t_dda411384cc104 53
+test/registered/kernels/ops/diffusion/test_lingbot_vla.py
+  s_383f8fc5e0ba2a::t_283c57a415ae2d 11,110-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7711dbf153b3551a53911c85023549d715ce68d2",
+  "prompts": {},
+  "sessions": {
+    "s_383f8fc5e0ba2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c2-80ae-79b0-85d5-8a87195a994f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  }
+}

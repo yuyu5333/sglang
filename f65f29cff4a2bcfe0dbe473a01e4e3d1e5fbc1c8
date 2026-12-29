@@ -1,0 +1,21 @@
+python/sglang/srt/layers/attention/triton_draft_policy.py
+  s_2e35f614d75c4b::t_14758a903d9d95 18-19
+test/registered/unit/spec/test_dflash_sm90_dcp_policy.py
+  s_2e35f614d75c4b::t_4ca247615da0bf 31-32,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "f65f29cff4a2bcfe0dbe473a01e4e3d1e5fbc1c8",
+  "prompts": {},
+  "sessions": {
+    "s_2e35f614d75c4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272af-1b68-7a11-ada2-e63a311d7baf",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+python/sglang/srt/layers/attention/triton_draft_policy.py
+  s_2e35f614d75c4b::t_26b63d63418569 1-8,11-21,25-29
+  s_2e35f614d75c4b::t_d01fb7bc8b242d 9-10,22-24
+python/sglang/srt/layers/attention/triton_draft_hip.py
+  s_2e35f614d75c4b::t_26b63d63418569 1,11,24,28-31,61,73-81
+  s_2e35f614d75c4b::t_d01fb7bc8b242d 70-71
+python/sglang/srt/layers/attention/triton_backend.py
+  s_2e35f614d75c4b::t_26b63d63418569 53-59,341-350,1162
+python/sglang/srt/arg_groups/speculative_hook.py
+  s_2e35f614d75c4b::t_26b63d63418569 1262-1264,1271
+test/registered/unit/spec/test_dflash_sm90_dcp_policy.py
+  s_2e35f614d75c4b::t_d01fb7bc8b242d 1-70
+python/sglang/srt/models/deepseek_common/attention_forward_methods/forward_mla.py
+  s_2e35f614d75c4b::t_26b63d63418569 1101-1129
+python/sglang/srt/speculative/dflash_draft_ring.py
+  s_2e35f614d75c4b::t_26b63d63418569 50-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "e56278ed934beb107ac684de799e6b0b242dfae6",
+  "prompts": {},
+  "sessions": {
+    "s_2e35f614d75c4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272af-1b68-7a11-ada2-e63a311d7baf",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  }
+}

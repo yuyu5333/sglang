@@ -1,0 +1,22 @@
+python/sglang/srt/layers/attention/triton_backend.py
+  s_2e35f614d75c4b::t_660b692eb53856 2021-2033
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "c85f04a0e0a3cf452515238cb7455b09a9b0f17c",
+  "prompts": {},
+  "sessions": {
+    "s_2e35f614d75c4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272af-1b68-7a11-ada2-e63a311d7baf",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_660b692eb53856": 259
+  }
+}
