@@ -50,7 +50,7 @@ def test_fast_path_dispatch_on_current_device(monkeypatch) -> None:
     monkeypatch.setenv(flag, "1")
     for quality in ("lossless", "high"):
         assert dispatch("cuda", torch.bfloat16, quality) == (
-            cuda and (sm in ((10, 0), (10, 3)) or (sm == (9, 0) and quality == "high"))
+            cuda and sm in ((9, 0), (10, 0), (10, 3))
         )
     assert not dispatch("cuda", torch.bfloat16, "exact")
     assert not dispatch("cuda", torch.bfloat16, "lossless", is_robotwin=True)

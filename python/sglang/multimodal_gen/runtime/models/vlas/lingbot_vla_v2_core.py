@@ -67,7 +67,6 @@ def can_use_lingbot_vla_fast_path(
         and quality in ("lossless", "high")
         and dtype == torch.bfloat16
         and is_lingbot_vla_fast_device(device)
-        and (quality == "high" or torch.cuda.get_device_capability(device) != (9, 0))
     )
 
 
@@ -364,6 +363,62 @@ class PrefixModel(nn.Module):
         self._sm100_vision_cache[cache_key] = val
         return val
 
+    def _sm90_prefix_layers(
+        self, hidden, cos, sin, mask, deepstack, img_masks, p_tokens
+    ):
+        from sglang.kernels.ops.diffusion import (
+            lingbot_vla_qkv_qknorm_rope,
+            lingbot_vla_silu_mul,
+            lingbot_vla_sm90_prefix_attention,
+        )
+
+        layers = self.qwen.language_model.layers
+        batch, n = mask.shape
+        cameras = img_masks.shape[1]
+        causal = torch.ones((n, n), device=hidden.device, dtype=torch.bool).tril()
+        attention_mask = mask[:, None, :] & mask[:, :, None] & causal
+        keys = torch.empty(
+            (len(layers), batch, n, 8, 128), dtype=torch.float32, device=hidden.device
+        )
+        values = torch.empty_like(keys)
+        queries = keys.new_empty((batch, 32, n, 128)).transpose(1, 2)
+        cos, sin = cos.contiguous(), sin.contiguous()
+        for i, layer in enumerate(layers):
+            a = layer.self_attn
+            qkv = F.linear(layer.input_layernorm(hidden), a._sm100_qkv_w)
+            lingbot_vla_qkv_qknorm_rope(
+                qkv,
+                a.q_norm.weight,
+                a.k_norm.weight,
+                cos,
+                sin,
+                num_heads=32,
+                num_kv_heads=8,
+                head_dim=128,
+                eps=a.q_norm.variance_epsilon,
+                round_norm=True,
+                q_out=queries,
+                k_out=keys[i],
+                v_out=values[i],
+            )
+            if i + 1 == len(layers):
+                break
+            attn = lingbot_vla_sm90_prefix_attention(
+                queries, keys[i], values[i], attention_mask
+            )
+            hidden = hidden + a.o_proj(attn)
+            gu = F.linear(layer.post_attention_layernorm(hidden), layer.mlp._sm100_gu_w)
+            hidden = hidden + layer.mlp.down_proj(
+                lingbot_vla_silu_mul(gu, round_silu=True)
+            )
+            if i < len(deepstack):
+                ds = deepstack[i].reshape(batch, cameras, p_tokens, -1)
+                framed = hidden[:, : cameras * (p_tokens + 2)].view(
+                    batch, cameras, p_tokens + 2, -1
+                )
+                framed[:, :, 1:-1, :].add_(ds * img_masks[:, :, None, None])
+        return keys, values
+
     def _forward_sm100_graph_body(
         self,
         images: torch.Tensor,
@@ -379,6 +434,7 @@ class PrefixModel(nn.Module):
         cam_tpl: torch.Tensor,
         cam_advance: int,
         p_tokens: int,
+        sm90_lossless: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         from sglang.kernels.ops.diffusion import (
             fused_linear_gelu_tanh,
@@ -394,7 +450,7 @@ class PrefixModel(nn.Module):
         rope = (rope_cos, rope_sin)
         deepstack = []
         for i, block in enumerate(vision.blocks):
-            block.attn._sm100_cudnn_sdpa = True
+            block.attn._sm100_cudnn_sdpa = not sm90_lossless
             try:
                 x = x + block.attn(
                     block.norm1(x),
@@ -404,11 +460,14 @@ class PrefixModel(nn.Module):
                 )
             finally:
                 block.attn._sm100_cudnn_sdpa = False
-            h_mlp = fused_linear_gelu_tanh(
-                block.norm2(x),
-                block.mlp.linear_fc1.weight,
-                block.mlp.linear_fc1.bias,
-            )
+            if sm90_lossless:
+                h_mlp = F.gelu(block.mlp.linear_fc1(block.norm2(x)), approximate="tanh")
+            else:
+                h_mlp = fused_linear_gelu_tanh(
+                    block.norm2(x),
+                    block.mlp.linear_fc1.weight,
+                    block.mlp.linear_fc1.bias,
+                )
             x = x + block.mlp.linear_fc2(h_mlp)
             if i in vision.deepstack_visual_indexes:
                 deepstack.append(vision.deepstack_merger_list[len(deepstack)](x))
@@ -453,6 +512,12 @@ class PrefixModel(nn.Module):
 
         hidden = torch.cat((framed, lm.embed_tokens(lang_tokens), queries), dim=1)
         cos, sin = lm.rotary_emb(position.new_empty((), dtype=torch.float32), position)
+        if sm90_lossless:
+            k_all, v_all = self._sm90_prefix_layers(
+                hidden, cos, sin, mask, deepstack, img_masks, p_tokens
+            )
+            offset = position.masked_fill(~mask[None], 0).amax(dim=(0, 2)) + 1
+            return k_all, v_all, mask, offset
         seqlen = int(hidden.shape[1])
         num_layers = len(lm.layers)
         num_heads = int(config.text_config.num_attention_heads)
@@ -589,6 +654,11 @@ class PrefixModel(nn.Module):
                     grid_thw_key, grids, images.device, images.dtype
                 )
 
+                sm90_lossless = (
+                    quality == "lossless"
+                    and torch.cuda.get_device_capability(images.device) == (9, 0)
+                )
+
                 def _run(im, im_m, lt, lm_m):
                     return self._forward_sm100_graph_body(
                         im,
@@ -603,6 +673,7 @@ class PrefixModel(nn.Module):
                         cam_tpl=cam_tpl,
                         cam_advance=cam_advance,
                         p_tokens=p_tokens,
+                        sm90_lossless=sm90_lossless,
                     )
 
                 if prefix_graph is not None:
@@ -1082,8 +1153,11 @@ class ActionModel(nn.Module):
             and self._head_dim == 128
             and (
                 torch.cuda.get_device_capability(noise.device) != (9, 0)
-                or _supports_sm90_layout(
-                    self._expert_config, self._num_heads, self._num_kv_heads
+                or (
+                    quality == "high"
+                    and _supports_sm90_layout(
+                        self._expert_config, self._num_heads, self._num_kv_heads
+                    )
                 )
             )
         ):

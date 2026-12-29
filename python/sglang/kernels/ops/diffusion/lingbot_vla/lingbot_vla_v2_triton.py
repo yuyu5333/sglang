@@ -31,6 +31,7 @@ import triton  # type: ignore
 import triton.language as tl  # type: ignore
 
 from sglang.kernels.jit.utils import device_guard
+from sglang.kernels.numerics import cuda_rsqrtf, mul_rn_f32, silu_f32
 
 
 def _next_pow2(n: int) -> int:
@@ -66,6 +67,7 @@ def _lingbot_vla_qkv_qknorm_rope_kernel(
     HQ: tl.constexpr,
     HKV: tl.constexpr,
     HALF_D: tl.constexpr,
+    ROUND_NORM: tl.constexpr,
 ):
     tok = tl.program_id(0)
     h_idx = tl.program_id(1)
@@ -85,14 +87,27 @@ def _lingbot_vla_qkv_qknorm_rope_kernel(
         tl.store(v_base + HALF_D + offs_h, x1.to(v_out_ptr.dtype.element_ty))
         return
 
-    # RMSNorm(D=128) in FP32, keeping full precision directly into RoPE
-    mean_sq = (tl.sum(x0 * x0, axis=0) + tl.sum(x1 * x1, axis=0)) / D
-    rstd = tl.rsqrt(mean_sq + eps)
     w_ptr = qw_ptr if h_idx < HQ else kw_ptr
     w0 = tl.load(w_ptr + offs_h).to(tl.float32)
     w1 = tl.load(w_ptr + HALF_D + offs_h).to(tl.float32)
-    n0 = x0 * rstd * w0
-    n1 = x1 * rstd * w1
+    if ROUND_NORM:
+        # Preserve the 32-lane reduction of the release's 128-wide RMSNorm.
+        lanes = tl.arange(0, 32)
+        acc = tl.full((32,), 0.0, tl.float32)
+        for group in tl.static_range(4):
+            z = tl.load(src_base + group * 32 + lanes).to(tl.float32)
+            acc += mul_rn_f32(z, z)
+        for i in tl.static_range(5):
+            acc += tl.gather(acc, lanes ^ (1 << i), 0)
+        mean = tl.sum(tl.where(lanes == 0, acc, 0.0), 0) * (1.0 / 128)
+        rstd = cuda_rsqrtf(mean + eps)
+        n0 = ((x0 * rstd).to(tl.bfloat16) * w0).to(tl.bfloat16).to(tl.float32)
+        n1 = ((x1 * rstd).to(tl.bfloat16) * w1).to(tl.bfloat16).to(tl.float32)
+    else:
+        mean_sq = (tl.sum(x0 * x0, axis=0) + tl.sum(x1 * x1, axis=0)) / D
+        rstd = tl.rsqrt(mean_sq + eps)
+        n0 = x0 * rstd * w0
+        n1 = x1 * rstd * w1
 
     cs_base = (b * S + s) * D
     c0 = tl.load(cos_ptr + cs_base + offs_h).to(tl.float32)
@@ -125,22 +140,26 @@ def lingbot_vla_qkv_qknorm_rope(
     num_kv_heads: int,
     head_dim: int,
     eps: float = 1e-6,
+    round_norm: bool = False,
     q_out: torch.Tensor | None = None,
     k_out: torch.Tensor | None = None,
     v_out: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     bsz, seqlen, _ = qkv.shape
+    if round_norm and (head_dim != 128 or qkv.dtype != torch.bfloat16):
+        raise ValueError("Rounded QK normalization requires BF16 and 128-wide heads")
+    dtype = torch.float32 if round_norm else qkv.dtype
     if q_out is None:
         q_out = torch.empty(
-            (bsz, seqlen, num_heads, head_dim), device=qkv.device, dtype=qkv.dtype
+            (bsz, seqlen, num_heads, head_dim), device=qkv.device, dtype=dtype
         )
     if k_out is None:
         k_out = torch.empty(
-            (bsz, seqlen, num_kv_heads, head_dim), device=qkv.device, dtype=qkv.dtype
+            (bsz, seqlen, num_kv_heads, head_dim), device=qkv.device, dtype=dtype
         )
     if v_out is None:
         v_out = torch.empty(
-            (bsz, seqlen, num_kv_heads, head_dim), device=qkv.device, dtype=qkv.dtype
+            (bsz, seqlen, num_kv_heads, head_dim), device=qkv.device, dtype=dtype
         )
     with device_guard(qkv):
         grid = (bsz * seqlen, num_heads + 2 * num_kv_heads)
@@ -169,7 +188,9 @@ def lingbot_vla_qkv_qknorm_rope(
             HQ=num_heads,
             HKV=num_kv_heads,
             HALF_D=head_dim // 2,
-            num_warps=4,
+            ROUND_NORM=round_norm,
+            num_warps=1 if round_norm else 4,
+            enable_fp_fusion=not round_norm,
         )
     return q_out, k_out, v_out
 
@@ -386,6 +407,7 @@ def _lingbot_vla_silu_mul_kernel(
     n_rows,
     N: tl.constexpr,
     BLOCK_N: tl.constexpr,
+    ROUND_SILU: tl.constexpr,
 ):
     row = tl.program_id(0)
     pid_n = tl.program_id(1)
@@ -398,13 +420,17 @@ def _lingbot_vla_silu_mul_kernel(
     u = tl.load(gu_ptr + row64 * (2 * N) + N + cols, mask=mask, other=0.0).to(
         tl.float32
     )
-    y = (g * tl.sigmoid(g) * u).to(out_ptr.dtype.element_ty)
+    if ROUND_SILU:
+        y = silu_f32(g).to(out_ptr.dtype.element_ty).to(tl.float32) * u
+    else:
+        y = (g * tl.sigmoid(g) * u).to(out_ptr.dtype.element_ty)
     tl.store(out_ptr + row64 * N + cols, y, mask=mask)
 
 
 def lingbot_vla_silu_mul(
     gate_up: torch.Tensor,
     *,
+    round_silu: bool = False,
     out: torch.Tensor | None = None,
 ) -> torch.Tensor:
     n = int(gate_up.shape[-1]) // 2
@@ -421,6 +447,7 @@ def lingbot_vla_silu_mul(
             n_rows,
             N=n,
             BLOCK_N=block_n,
+            ROUND_SILU=round_silu,
             num_warps=4,
         )
     return out
