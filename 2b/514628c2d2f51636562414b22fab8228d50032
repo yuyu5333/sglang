@@ -1,0 +1,26 @@
+python/sglang/srt/layers/quantization/mxfp4.py
+  s_2e35f614d75c4b::t_b8045ba6cdf477 760-763,841-846
+python/sglang/srt/models/kimi_k3.py
+  s_2e35f614d75c4b::t_a0e9b996627865 740-741,748
+  s_2e35f614d75c4b::t_b8045ba6cdf477 742-747,749-750
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2b514628c2d2f51636562414b22fab8228d50032",
+  "prompts": {},
+  "sessions": {
+    "s_2e35f614d75c4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272af-1b68-7a11-ada2-e63a311d7baf",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "时羽潞 <wangyuzhan.wyz@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_a0e9b996627865": 434,
+    "t_b8045ba6cdf477": 434
+  }
+}
